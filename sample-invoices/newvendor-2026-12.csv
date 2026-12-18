@@ -1,0 +1,2 @@
+invoice_id,vendor,issue_date,currency,description,quantity,unit_price
+NV-77,Globex Logistics,2026-12-05,USD,Pallet transport Mumbai-Pune,3,420.00

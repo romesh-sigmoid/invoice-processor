@@ -1,0 +1,4 @@
+invoice_id,vendor,issue_date,currency,description,quantity,unit_price
+INV-1001,Acme Supplies,2026-12-01,EUR,Office chairs,4,189.00
+INV-1001,Acme Supplies,2026-12-01,EUR,Desk lamps,6,34.50
+INV-1002,Acme Supplies,2026-12-03,EUR,Standing desks,10,649.00

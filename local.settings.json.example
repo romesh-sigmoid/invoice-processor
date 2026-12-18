@@ -1,0 +1,12 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "python",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "APPROVAL_THRESHOLD": "5000",
+    "APPROVED_VENDORS": "Acme Supplies,Northwind Traders",
+    "APPROVAL_WEBHOOK_URL": "",
+    "PROCESSED_CONTAINER": "invoices-processed",
+    "APPLICATIONINSIGHTS_CONNECTION_STRING": ""
+  }
+}

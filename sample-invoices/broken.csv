@@ -1,0 +1,2 @@
+invoice_id,vendor,issue_date,currency,description,quantity,unit_price
+BAD-1,Acme Supplies,2026-13-45,EUR,Mystery item,1,10.00
