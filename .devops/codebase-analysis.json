@@ -1,0 +1,191 @@
+{
+  "schema": "codebase-analysis/v1",
+  "root": "/Users/romeshpatil/aiskill_cicd/invoice-processor/invoice-processor",
+  "files_scanned": 22,
+  "truncated": false,
+  "detected": {
+    "language": [
+      {
+        "value": "Python",
+        "evidence": [
+          "requirements.txt"
+        ]
+      }
+    ],
+    "runtime": [
+      {
+        "value": "Python",
+        "evidence": [
+          "requirements.txt"
+        ]
+      }
+    ],
+    "runtime_version": [],
+    "framework": [
+      {
+        "value": "Azure Functions (Python)",
+        "evidence": [
+          "requirements.txt"
+        ]
+      }
+    ],
+    "package_manager": [
+      {
+        "value": "pip",
+        "evidence": [
+          "requirements.txt"
+        ]
+      }
+    ],
+    "entrypoints": [],
+    "commands": {
+      "build": [],
+      "run": [],
+      "test": [
+        {
+          "cmd": "python -m pytest",
+          "evidence": "Makefile"
+        },
+        {
+          "cmd": "pytest_cache",
+          "evidence": "Makefile"
+        }
+      ]
+    },
+    "ports": [
+      {
+        "value": "8080",
+        "evidence": [
+          "Dockerfile"
+        ]
+      }
+    ],
+    "env_vars": [
+      {
+        "value": "APPROVAL_THRESHOLD",
+        "evidence": [
+          "invoices/settings.py"
+        ]
+      },
+      {
+        "value": "APPROVAL_WEBHOOK_URL",
+        "evidence": [
+          "invoices/settings.py"
+        ]
+      },
+      {
+        "value": "APPROVED_VENDORS",
+        "evidence": [
+          "invoices/settings.py"
+        ]
+      },
+      {
+        "value": "PROCESSED_CONTAINER",
+        "evidence": [
+          "invoices/settings.py"
+        ]
+      },
+      {
+        "value": "STORAGE_ACCOUNT_URL",
+        "evidence": [
+          "function_app.py"
+        ]
+      }
+    ],
+    "secret_like_env_vars": [],
+    "databases": [],
+    "caches": [],
+    "queues": [],
+    "workers": [],
+    "scheduled_jobs": [
+      {
+        "value": "timer_trigger",
+        "evidence": [
+          "function_app.py"
+        ]
+      }
+    ],
+    "storage": [
+      {
+        "value": "Azure Blob Storage",
+        "evidence": [
+          "requirements.txt"
+        ]
+      }
+    ],
+    "integrations": [],
+    "monitoring": [],
+    "auth": [],
+    "serverless_handlers": [
+      {
+        "value": "Azure Functions trigger",
+        "evidence": [
+          "function_app.py"
+        ]
+      }
+    ],
+    "os_dependencies": [],
+    "risks": []
+  },
+  "services": [
+    {
+      "path": ".",
+      "kind": "python",
+      "manifest": "requirements.txt",
+      "name": "invoice-processor"
+    }
+  ],
+  "existing_deployment_config": {
+    "dockerfile": [
+      "Dockerfile"
+    ],
+    "docker_compose": [],
+    "dockerignore": [],
+    "kubernetes": [],
+    "helm": [],
+    "terraform": [],
+    "bicep": [],
+    "arm": [],
+    "cloudformation": [],
+    "cdk": [],
+    "pulumi": [],
+    "serverless": [
+      {
+        "kind": "Azure Functions (Python v2 model)",
+        "file": "function_app.py"
+      },
+      {
+        "kind": "Azure Functions host.json",
+        "file": "host.json"
+      }
+    ],
+    "ci_cd": [],
+    "kustomize": []
+  },
+  "inferred": [
+    {
+      "trait": "monolith",
+      "reason": "one buildable unit found"
+    },
+    {
+      "trait": "serverless",
+      "reason": "function handlers or serverless manifests present"
+    },
+    {
+      "trait": "event-driven",
+      "reason": "message queue clients or event triggers present"
+    },
+    {
+      "trait": "scheduled-jobs",
+      "reason": "scheduler library or cron usage found"
+    }
+  ],
+  "traits": [
+    "event-driven",
+    "monolith",
+    "scheduled-jobs",
+    "serverless"
+  ],
+  "gaps": [],
+  "note": "detected = read from files (see evidence); inferred = reasoning, confirm with the user"
+}

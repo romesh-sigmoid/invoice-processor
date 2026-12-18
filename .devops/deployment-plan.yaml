@@ -1,0 +1,251 @@
+schema_version: '1.0'
+client_id: example-client-a
+application:
+  name: invproc
+  type: event-driven-functions
+  language: Python
+  framework: Azure Functions (Python v2 programming model)
+  architecture: event-driven
+  traits:
+  - serverless
+  - event-driven
+  - scheduled-jobs
+  - monolith
+  facts_source: .devops/codebase-analysis.json
+  services:
+  - name: invoice-processor
+    path: .
+    port: null
+    build_command: pip install -r requirements.txt --target .python_packages/lib/site-packages
+    run_command: func start
+    test_command: python -m pytest
+    health_path: /api/health
+  dependencies:
+  - Azure Storage (blobs + queues)
+  - Event Grid
+  - outbound approvals webhook
+cloud:
+  provider: azure
+  region: westeurope
+  environment_type: new
+  existing_resources:
+  - "platform hub VNet (spoke peering, address space from platform team) \u2014 referenced\
+    \ by variable, not created"
+  - "central Log Analytics workspace \u2014 referenced by resource id variable"
+  - "Terraform remote state storage in platform subscription \u2014 referenced via\
+    \ backend config"
+  - "private DNS zones (blob, queue, vault) in hub \u2014 referenced by id variables"
+deployment:
+  service: azure-functions
+  kind: faas
+  compute_option: flex-consumption
+  selected_by: user
+  recommendation:
+    recommended: azure-functions
+    alternative: azure-container-apps
+    advanced: azure-aks
+  environments:
+  - name: dev
+    production: false
+    approval_required: false
+  - name: qa
+    production: false
+    approval_required: false
+  - name: staging
+    production: false
+    approval_required: true
+  - name: prod
+    production: true
+    approval_required: true
+  strategy: in-place
+  rollback: redeploy the previous run's zip package (workflow_dispatch with run id);
+    Terraform state rolled back via git revert + plan/apply
+infrastructure:
+  iac: terraform
+  existing_iac: []
+  networking:
+    exposure: private
+    network: spoke VNet subnet delegated to Microsoft.App/environments for Flex VNet
+      integration + private-endpoint subnet; outbound via hub firewall
+    dns: hub private DNS zones (privatelink.blob, privatelink.queue, privatelink.vaultcore)
+    tls: platform-managed (no public endpoint in staging/prod; public network access
+      disabled)
+  database: null
+  cache: null
+  message_broker: Azure Storage Queue (invoice-approvals) on the app storage account
+  storage: Azure Storage account (containers invoices-incoming, invoices-processed,
+    deployment package container; queue invoice-approvals)
+  availability: standard
+containerization:
+  required: false
+  dockerfile: none
+  compose: false
+  base_image: null
+  registry: null
+kubernetes:
+  enabled: false
+helm:
+  enabled: false
+cicd:
+  platform: github-actions
+  repository: null
+  branching: trunk with PRs to main
+  stages:
+  - checkout
+  - dependencies
+  - build
+  - unit-test
+  - quality-security-scan
+  - infra-validate
+  - infra-plan
+  - deploy
+  - post-deploy-verify
+  approval_gates:
+  - staging
+  - prod
+  auth: OIDC federated credential per environment (no stored cloud keys)
+security:
+  secrets_manager: Azure Key Vault
+  identity: user-assigned managed identity
+  network_security: public network access disabled on storage and Key Vault; private
+    endpoints; Function App inbound restricted
+  container_security: n/a (code deploy)
+  compliance: []
+  secret_names:
+  - APPROVAL_WEBHOOK_URL
+monitoring:
+  logging: Log Analytics (central workspace)
+  metrics: Azure Monitor
+  tracing: Application Insights (workspace-based)
+  alerting: 'not generated (open item): alerts on invoice-approvals-poison depth and
+    function failures'
+  backup: blob soft delete + versioning on storage account
+  disaster_recovery: northeurope (not provisioned in this plan)
+external_skills:
+- id: azure:azure-prepare
+  purpose: generate azure.yaml, Bicep/Terraform and Dockerfiles for azd projects (Container
+    Apps, App Service, Functions)
+  operations:
+  - local files
+  status: unavailable
+  decided_at: '2026-12-18T13:43:46+00:00'
+  note: not installed; consent question left unanswered -> not used; internal specialist
+    used
+- id: azure:azure-validate
+  purpose: 'pre-deploy checks: Bicep/Terraform, RBAC, what-if'
+  operations:
+  - none
+  status: unavailable
+  decided_at: '2026-12-18T13:43:46+00:00'
+  note: not installed; consent question left unanswered -> not used; internal specialist
+    used
+- id: devops-skills:github-actions-generator
+  purpose: generate GitHub Actions workflows
+  operations:
+  - local files
+  status: unavailable
+  decided_at: '2026-12-18T13:43:46+00:00'
+  note: not installed; consent question left unanswered -> not used; internal specialist
+    used
+- id: devops-skills:github-actions-validator
+  purpose: actionlint + act
+  operations:
+  - downloads binaries
+  status: unavailable
+  decided_at: '2026-12-18T13:43:47+00:00'
+  note: not installed; consent question left unanswered -> not used; internal specialist
+    used
+- id: devops-skills:terraform-generator
+  purpose: generate Terraform
+  operations:
+  - local files
+  status: unavailable
+  decided_at: '2026-12-18T13:43:47+00:00'
+  note: not installed; consent question left unanswered -> not used; internal specialist
+    used
+permissions:
+  inspect_codebase:
+    granted: true
+    scope: read-only scan of this repo
+    granted_at: null
+  use_external_skills:
+    granted: false
+    scope: null
+    granted_at: null
+  install_dependencies:
+    granted: false
+    scope: null
+    granted_at: null
+  write_local_files:
+    granted: true
+    scope: create .devops/, infra/terraform/, .github/workflows/ci-cd.yml, .funcignore;
+      no existing files modified
+    granted_at: '2026-12-18T13:38:15+00:00'
+  access_cloud:
+    granted: false
+    scope: null
+    granted_at: null
+  provision_infrastructure:
+    granted: false
+    scope: null
+    granted_at: null
+validation:
+  required_checks:
+  - terraform
+  - github-actions
+  - secrets
+  report: validation-report.json
+  results:
+  - check: terraform fmt
+    target: infra/terraform
+    status: passed
+    detail: ''
+    tool: terraform fmt -check
+  - check: terraform validate
+    target: infra/terraform
+    status: not_executed
+    detail: needs `terraform init -backend=false`, which downloads providers from
+      the registry; rerun with --allow-network after the user grants permission
+    tool: terraform validate
+  - check: tflint
+    target: infra/terraform
+    status: blocked
+    detail: 'tflint not installed (not in Homebrew core: release binary from github.com/terraform-linters/tflint/releases,
+      verify checksums.txt; needs permission C)'
+    tool: tflint
+  - check: terraform rules (built-in)
+    target: infra/terraform
+    status: passed
+    detail: no findings
+    tool: built-in
+  - check: hadolint
+    target: Dockerfile
+    status: blocked
+    detail: hadolint not installed (brew install hadolint); built-in rules ran instead
+    tool: hadolint
+  - check: dockerfile rules (built-in)
+    target: Dockerfile
+    status: passed
+    detail: no findings
+    tool: built-in
+  - check: actionlint
+    target: .github/workflows/ci-cd.yml
+    status: blocked
+    detail: actionlint not installed (brew install actionlint)
+    tool: actionlint
+  - check: pipeline gate rules (built-in)
+    target: .github/workflows/ci-cd.yml
+    status: passed
+    detail: no findings
+    tool: built-in
+  - check: secret exposure scan (built-in)
+    target: .
+    status: passed
+    detail: no secret-like values found
+    tool: built-in
+authorization:
+  deployment_authorized: false
+  environment: null
+  authorized_by: null
+  authorized_at: null
+  scope: null

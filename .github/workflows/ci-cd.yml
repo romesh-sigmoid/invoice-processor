@@ -1,0 +1,224 @@
+# invoice-processor: test -> scan -> infra validate -> package -> deploy dev -> qa -> staging -> prod
+# Azure Functions (Flex Consumption) code deploy. No containers. OIDC login per GitHub environment.
+# Client A: actions pinned to full commit SHAs; staging and prod need reviewers (environment protection rules).
+# Private networking: storage/Key Vault/function app are reached through private endpoints, so the deploy jobs
+# run on vars.DEPLOY_RUNNER (self-hosted runner group in/peered to the spoke VNet).
+name: ci-cd
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.11"
+  TF_VERSION: "1.9.8"
+
+jobs:
+  test:
+    name: unit-test
+    runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: pytest
+        run: python -m pytest -q
+
+  security-scan:
+    name: quality-security-scan
+    runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: byte-compile (syntax check)
+        run: python -m compileall -q function_app.py invoices
+      - name: dependency vulnerability scan (pip-audit)
+        run: |
+          python -m pip install "pip-audit==2.7.3"
+          pip-audit -r requirements.txt --strict
+
+  infra-validate:
+    name: infra-validate
+    runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+      - name: terraform validate
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+  package:
+    name: build
+    needs: [test, security-scan, infra-validate]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: vendor dependencies for the Functions host (linux x64, python 3.11)
+        run: python -m pip install --no-cache-dir --target .python_packages/lib/site-packages -r requirements.txt
+      - name: zip package (excludes from .funcignore)
+        run: |
+          zip -r app.zip function_app.py host.json requirements.txt invoices .python_packages \
+            -x '*/__pycache__/*' '*.pyc'
+          unzip -l app.zip | tail -1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: functionapp-${{ github.sha }}
+          path: app.zip
+          retention-days: 30
+
+  deploy-dev:
+    name: deploy (dev)
+    needs: package
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: dev
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: functionapp-${{ github.sha }}
+      - name: azure login (OIDC, federated credential for environment dev)
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: deploy code (Flex Consumption one-deploy)
+        run: |
+          az functionapp deployment source config-zip \
+            --resource-group "${{ vars.RESOURCE_GROUP }}" \
+            --name "${{ vars.FUNCTION_APP_NAME }}" \
+            --src app.zip
+      - name: smoke test (GET /api/health)
+        run: |
+          curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors \
+            "https://${{ vars.FUNCTION_APP_NAME }}.azurewebsites.net/api/health"
+
+  deploy-qa:
+    name: deploy (qa)
+    needs: deploy-dev
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: qa
+    concurrency:
+      group: deploy-qa
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: functionapp-${{ github.sha }}
+      - name: azure login (OIDC, federated credential for environment qa)
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: deploy code (Flex Consumption one-deploy)
+        run: |
+          az functionapp deployment source config-zip \
+            --resource-group "${{ vars.RESOURCE_GROUP }}" \
+            --name "${{ vars.FUNCTION_APP_NAME }}" \
+            --src app.zip
+      - name: smoke test (GET /api/health)
+        run: |
+          curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors \
+            "https://${{ vars.FUNCTION_APP_NAME }}.azurewebsites.net/api/health"
+
+  deploy-staging:
+    name: deploy (staging)
+    needs: deploy-qa
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: functionapp-${{ github.sha }}
+      - name: azure login (OIDC, federated credential for environment staging)
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: deploy code (Flex Consumption one-deploy)
+        run: |
+          az functionapp deployment source config-zip \
+            --resource-group "${{ vars.RESOURCE_GROUP }}" \
+            --name "${{ vars.FUNCTION_APP_NAME }}" \
+            --src app.zip
+      - name: smoke test (GET /api/health)
+        run: |
+          curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors \
+            "https://${{ vars.FUNCTION_APP_NAME }}.azurewebsites.net/api/health"
+
+  deploy-prod:
+    name: deploy (prod)
+    needs: deploy-staging
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: prod
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: functionapp-${{ github.sha }}
+      - name: azure login (OIDC, federated credential for environment prod)
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: deploy code (Flex Consumption one-deploy)
+        run: |
+          az functionapp deployment source config-zip \
+            --resource-group "${{ vars.RESOURCE_GROUP }}" \
+            --name "${{ vars.FUNCTION_APP_NAME }}" \
+            --src app.zip
+      - name: smoke test (GET /api/health)
+        run: |
+          curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors \
+            "https://${{ vars.FUNCTION_APP_NAME }}.azurewebsites.net/api/health"

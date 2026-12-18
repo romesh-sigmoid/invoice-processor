@@ -1,0 +1,93 @@
+{
+  "schema": "validation-report/v1",
+  "root": "/Users/romeshpatil/aiskill_cicd/invoice-processor/invoice-processor",
+  "scope": [
+    "."
+  ],
+  "client_rules": {
+    "action_pinning": "sha",
+    "client_id": "example-client-a"
+  },
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "not_executed": 1,
+    "blocked": 3
+  },
+  "overall": "incomplete",
+  "results": [
+    {
+      "check": "terraform fmt",
+      "target": "infra/terraform",
+      "status": "passed",
+      "tool": "terraform fmt -check",
+      "detail": "",
+      "findings": []
+    },
+    {
+      "check": "terraform validate",
+      "target": "infra/terraform",
+      "status": "not_executed",
+      "tool": "terraform validate",
+      "detail": "needs `terraform init -backend=false`, which downloads providers from the registry; rerun with --allow-network after the user grants permission",
+      "findings": []
+    },
+    {
+      "check": "tflint",
+      "target": "infra/terraform",
+      "status": "blocked",
+      "tool": "tflint",
+      "detail": "tflint not installed (not in Homebrew core: release binary from github.com/terraform-linters/tflint/releases, verify checksums.txt; needs permission C)",
+      "findings": []
+    },
+    {
+      "check": "terraform rules (built-in)",
+      "target": "infra/terraform",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no findings",
+      "findings": []
+    },
+    {
+      "check": "hadolint",
+      "target": "Dockerfile",
+      "status": "blocked",
+      "tool": "hadolint",
+      "detail": "hadolint not installed (brew install hadolint); built-in rules ran instead",
+      "findings": []
+    },
+    {
+      "check": "dockerfile rules (built-in)",
+      "target": "Dockerfile",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no findings",
+      "findings": []
+    },
+    {
+      "check": "actionlint",
+      "target": ".github/workflows/ci-cd.yml",
+      "status": "blocked",
+      "tool": "actionlint",
+      "detail": "actionlint not installed (brew install actionlint)",
+      "findings": []
+    },
+    {
+      "check": "pipeline gate rules (built-in)",
+      "target": ".github/workflows/ci-cd.yml",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no findings",
+      "findings": []
+    },
+    {
+      "check": "secret exposure scan (built-in)",
+      "target": ".",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no secret-like values found",
+      "findings": []
+    }
+  ],
+  "note": "passed only means the listed check ran clean; blocked/not_executed checks did not run"
+}

@@ -1,0 +1,17 @@
+{
+  "cloud": "azure",
+  "client_id": "example-client-a",
+  "region": "westeurope",
+  "environments": ["dev", "qa", "staging", "prod"],
+  "cicd_platform": "github-actions",
+  "iac": "terraform",
+  "exposure": "private",
+  "traffic": "spiky",
+  "scale_to_zero": true,
+  "cost_sensitivity": "high",
+  "availability": "standard",
+  "long_running_requests": false,
+  "kubernetes_required": false,
+  "containerize": "either",
+  "traits": ["event-driven", "serverless", "scheduled-jobs"]
+}

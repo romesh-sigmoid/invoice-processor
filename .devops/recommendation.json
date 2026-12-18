@@ -1,0 +1,233 @@
+{
+  "schema": "service-recommendation/v1",
+  "cloud": "azure",
+  "inputs": {
+    "traits": [
+      "event-driven",
+      "monolith",
+      "scheduled-jobs",
+      "serverless"
+    ],
+    "runtimes": [
+      "python"
+    ],
+    "requirements": {
+      "cloud": "azure",
+      "client_id": "example-client-a",
+      "region": "westeurope",
+      "environments": [
+        "dev",
+        "qa",
+        "staging",
+        "prod"
+      ],
+      "cicd_platform": "github-actions",
+      "iac": "terraform",
+      "exposure": "private",
+      "traffic": "spiky",
+      "scale_to_zero": true,
+      "cost_sensitivity": "high",
+      "availability": "standard",
+      "long_running_requests": false,
+      "kubernetes_required": false,
+      "containerize": "either",
+      "traits": [
+        "event-driven",
+        "serverless",
+        "scheduled-jobs"
+      ]
+    },
+    "normalized": []
+  },
+  "recommended": {
+    "role": "recommended",
+    "id": "azure-functions",
+    "name": "Azure Functions",
+    "kind": "faas",
+    "score": 10.0,
+    "why": [
+      "fits detected traits: serverless, event-driven, scheduled-jobs",
+      "code already uses function handlers",
+      "event-driven workload without a long-running server",
+      "scales to zero"
+    ],
+    "against": [],
+    "strengths": [
+      "Triggers for queues, timers, blobs, Event Grid, HTTP",
+      "Pay per execution (Flex Consumption)",
+      "Durable Functions for workflows"
+    ],
+    "limits": [
+      "Code must use the Functions programming model",
+      "Execution time limits on consumption plans",
+      "Cold starts"
+    ],
+    "ops_complexity": 1,
+    "portability": 2,
+    "compute_options": [],
+    "cost_drivers": [
+      "Executions and GB-seconds",
+      "Always-ready instances (Flex) or Premium plan hours",
+      "Storage account"
+    ],
+    "security": [
+      "Managed identity",
+      "VNet integration (Flex/Premium)",
+      "Key Vault references"
+    ],
+    "lock_in": "high (trigger bindings are Azure-specific)",
+    "required_artifacts": [
+      "iac",
+      "function-app-config",
+      "host-json",
+      "triggers",
+      "secrets-integration",
+      "pipeline"
+    ],
+    "external_skills": [
+      "azure:azure-prepare",
+      "azure:azure-validate"
+    ],
+    "warnings": []
+  },
+  "alternative": {
+    "role": "alternative",
+    "id": "azure-container-apps",
+    "name": "Azure Container Apps",
+    "kind": "serverless-containers",
+    "score": 4.5,
+    "why": [
+      "fits detected traits: event-driven, scheduled-jobs",
+      "repo already has a Dockerfile",
+      "scales to zero",
+      "event handlers can run as a containerised function"
+    ],
+    "against": [
+      "operational complexity 2/5"
+    ],
+    "strengths": [
+      "Scale to zero and KEDA event scaling",
+      "Revisions for blue/green and traffic split",
+      "Jobs for scheduled and event work",
+      "Dapr for service-to-service calls"
+    ],
+    "limits": [
+      "No direct Kubernetes API access",
+      "Fewer networking knobs than AKS",
+      "Per-app resource ceilings"
+    ],
+    "ops_complexity": 2,
+    "portability": 4,
+    "compute_options": [],
+    "cost_drivers": [
+      "vCPU-seconds and GiB-seconds (Consumption)",
+      "Dedicated workload profile hours if used",
+      "Egress and Log Analytics"
+    ],
+    "security": [
+      "Managed identity",
+      "VNet-integrated environments",
+      "Key Vault secret references"
+    ],
+    "lock_in": "medium (standard images, Azure-specific app spec)",
+    "required_artifacts": [
+      "iac",
+      "dockerfile (review and update the existing one)",
+      "registry",
+      "container-apps-environment",
+      "container-app",
+      "scaling",
+      "networking",
+      "pipeline"
+    ],
+    "external_skills": [
+      "azure:azure-prepare",
+      "azure:azure-validate",
+      "devops-skills:dockerfile-generator"
+    ],
+    "warnings": []
+  },
+  "advanced": {
+    "role": "advanced",
+    "id": "azure-aks",
+    "name": "Azure Kubernetes Service (AKS)",
+    "kind": "kubernetes",
+    "score": -2.0,
+    "why": [
+      "fits detected traits: scheduled-jobs, event-driven"
+    ],
+    "against": [
+      "operational complexity 5/5",
+      "cluster has a fixed baseline cost",
+      "clusters do not scale to zero"
+    ],
+    "strengths": [
+      "Full Kubernetes API, Helm and operators",
+      "Fine control over networking, autoscaling and node pools",
+      "Portable manifests across clouds"
+    ],
+    "limits": [
+      "You own upgrades, node pools, ingress and policy",
+      "Needs Kubernetes skills on the team",
+      "Cluster costs exist even when idle"
+    ],
+    "ops_complexity": 5,
+    "portability": 5,
+    "compute_options": [],
+    "cost_drivers": [
+      "Node VM hours",
+      "Control plane tier (Free vs Standard/Premium)",
+      "Load balancer and public IPs",
+      "Log Analytics ingestion"
+    ],
+    "security": [
+      "Workload identity (Entra)",
+      "Network policies",
+      "Private API server",
+      "Azure Policy for AKS"
+    ],
+    "lock_in": "low (Kubernetes); medium for Azure add-ons",
+    "required_artifacts": [
+      "iac",
+      "dockerfile (review and update the existing one)",
+      "registry",
+      "kubernetes-manifests",
+      "helm-chart",
+      "ingress",
+      "hpa",
+      "secrets-integration",
+      "monitoring",
+      "pipeline"
+    ],
+    "external_skills": [
+      "azure:azure-kubernetes",
+      "azure:azure-validate",
+      "devops-skills:k8s-yaml-generator",
+      "devops-skills:helm-generator"
+    ],
+    "warnings": []
+  },
+  "evaluated": [
+    {
+      "id": "azure-functions",
+      "score": 10.0
+    },
+    {
+      "id": "azure-container-apps",
+      "score": 4.5
+    },
+    {
+      "id": "azure-app-service",
+      "score": 0.0
+    },
+    {
+      "id": "azure-aks",
+      "score": -2.0
+    },
+    {
+      "id": "azure-vm",
+      "score": -2.5
+    }
+  ],
+  "note": "Deterministic first pass. Explain it to the user, ask about anything marked unknown, and let the user choose. No pricing figures are produced."
+}
